@@ -323,14 +323,34 @@
       0 6px 18px -6px var(--alert-glow),
       0 18px 40px -16px var(--alert-glow);
     overflow: hidden;
-    opacity: 0;
-    transform: translateY(-8px);
-    animation: alertIn 0.6s var(--ease) 0.15s forwards;
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 0.5s var(--ease), transform 0.5s var(--ease);
+  }
+  .attendance-alert.entering {
+    animation: alertIn 0.6s var(--ease) forwards;
   }
   @keyframes alertIn {
-    to { opacity: 1; transform: translateY(0); }
+    from { opacity: 0; transform: translateY(-10px); }
+    to   { opacity: 1; transform: translateY(0); }
   }
-  .attendance-alert.hidden { display: none; }
+  .attendance-alert.hidden {
+    opacity: 0;
+    transform: translateY(-10px);
+    pointer-events: none;
+    margin-top: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+    height: 0;
+    overflow: hidden;
+    transition:
+      opacity 0.4s var(--ease),
+      transform 0.4s var(--ease),
+      margin 0.4s var(--ease),
+      padding 0.4s var(--ease),
+      height 0.4s var(--ease);
+  }
 
   .attendance-alert::before {
     content: '';
@@ -885,7 +905,7 @@
 </main>
 
 <footer>
-  &copy; <span id="year"></span> PT Trimatra Liguna — Internal Use Only · v2.2
+  &copy; <span id="year"></span> PT Trimatra Liguna — Internal Use Only · v2.3
 </footer>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
@@ -1033,21 +1053,74 @@
     showToast(next === 'dark' ? '🌙 Mode Gelap aktif' : '☀️ Mode Terang aktif');
   });
 
-  /* ============ ALERT ABSEN ============ */
+  /* ============ ALERT ABSEN (auto re-show 5 menit) ============ */
   const alertEl = document.getElementById('attendanceAlert');
   const alertClose = document.getElementById('alertClose');
+  const RESHOW_DELAY_MS = 5 * 60 * 1000; // 5 menit
+  let reshowTimer = null;
 
-  const todayKey = 'tl-absen-dismissed-' + new Date().toISOString().slice(0, 10);
-  try {
-    if (localStorage.getItem(todayKey) === '1') {
-      alertEl.classList.add('hidden');
+  function hideAlert() {
+    alertEl.classList.add('hidden');
+    alertEl.setAttribute('aria-hidden', 'true');
+  }
+
+  function showAlert(withAnimation) {
+    alertEl.classList.remove('hidden');
+    alertEl.removeAttribute('aria-hidden');
+    if (withAnimation) {
+      alertEl.classList.remove('entering');
+      // paksa reflow agar animasi bisa diputar ulang
+      void alertEl.offsetWidth;
+      alertEl.classList.add('entering');
     }
-  } catch (e) {}
+  }
+
+  function scheduleReshow() {
+    clearTimeout(reshowTimer);
+    reshowTimer = setTimeout(() => {
+      showAlert(true);
+      showToast('🔔 Pengingat absen muncul kembali');
+    }, RESHOW_DELAY_MS);
+  }
 
   alertClose.addEventListener('click', () => {
-    alertEl.classList.add('hidden');
-    try { localStorage.setItem(todayKey, '1'); } catch (e) {}
-    showToast('🔕 Pengingat ditutup untuk hari ini');
+    hideAlert();
+    scheduleReshow();
+    showToast('🔕 Pengingat ditutup — akan muncul lagi dalam 5 menit');
+  });
+
+  // Saat halaman dimuat, jika sebelumnya alert ditutup dan timer masih berjalan
+  // (mis. setelah reload), jadwalkan muncul kembali.
+  // Kita simpan timestamp tutup terakhir di localStorage agar konsisten antar reload.
+  const ALERT_CLOSED_KEY = 'tl-alert-closed-at';
+  (function initAlert() {
+    let closedAt = 0;
+    try { closedAt = parseInt(localStorage.getItem(ALERT_CLOSED_KEY) || '0', 10); } catch (e) {}
+    if (closedAt > 0) {
+      const elapsed = Date.now() - closedAt;
+      if (elapsed < RESHOW_DELAY_MS) {
+        // masih dalam periode tunggu → sembunyikan dan jadwalkan sisa waktunya
+        hideAlert();
+        const remaining = RESHOW_DELAY_MS - elapsed;
+        clearTimeout(reshowTimer);
+        reshowTimer = setTimeout(() => {
+          showAlert(true);
+          try { localStorage.removeItem(ALERT_CLOSED_KEY); } catch (e) {}
+          showToast('🔔 Pengingat absen muncul kembali');
+        }, remaining);
+      } else {
+        // sudah lewat 5 menit → tampilkan normal
+        try { localStorage.removeItem(ALERT_CLOSED_KEY); } catch (e) {}
+        showAlert(false);
+      }
+    } else {
+      showAlert(false);
+    }
+  })();
+
+  // Saat alert ditutup, catat timestamp-nya
+  alertClose.addEventListener('click', () => {
+    try { localStorage.setItem(ALERT_CLOSED_KEY, String(Date.now())); } catch (e) {}
   });
 
   /* ============ MENU LOGIC ============ */
