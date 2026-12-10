@@ -57,6 +57,8 @@
     --alert-text: #7a4f00;
     --alert-strong: #4a3000;
     --alert-icon-bg: linear-gradient(145deg, var(--gold-1), var(--gold-2));
+    --alert-cta-bg: linear-gradient(145deg, var(--gold-1), var(--gold-2));
+    --alert-cta-text: #3b2600;
   }
 
   /* DARK THEME */
@@ -93,6 +95,8 @@
     --alert-text: #f0d79a;
     --alert-strong: #ffe9b8;
     --alert-icon-bg: linear-gradient(145deg, var(--gold-1), var(--gold-2));
+    --alert-cta-bg: linear-gradient(145deg, var(--gold-1), var(--gold-2));
+    --alert-cta-text: #2a1c00;
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -426,6 +430,39 @@
     line-height: 1.5;
   }
   .alert-text strong { color: var(--alert-strong); }
+
+  /* ALERT ACTIONS */
+  .alert-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+  .alert-cta {
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    color: var(--alert-cta-text);
+    background: var(--alert-cta-bg);
+    padding: 10px 18px;
+    border-radius: 30px;
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.5) inset,
+      0 6px 14px -4px var(--alert-glow);
+    transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), filter 0.25s var(--ease);
+    white-space: nowrap;
+  }
+  .alert-cta:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.05);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.6) inset,
+      0 10px 22px -6px var(--alert-glow);
+  }
+  .alert-cta:active { transform: translateY(0) scale(0.97); }
+  .alert-cta:focus-visible {
+    outline: 2px solid var(--alert-strong);
+    outline-offset: 3px;
+  }
 
   .alert-close {
     width: 32px; height: 32px;
@@ -832,16 +869,27 @@
     .arrow-btn { width: 30px; height: 30px; font-size: 13px; }
     .modal { padding: 26px 20px 22px; }
 
+    /* Alert mobile: ikon + teks sejajar, tombol aksi di bawah */
     .attendance-alert {
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       padding: 14px;
       gap: 12px;
-      align-items: flex-start;
     }
     .alert-icon { width: 42px; height: 42px; font-size: 19px; border-radius: 12px; }
-    .alert-body { flex: 1 1 auto; }
+    .alert-body { flex: 1 1 calc(100% - 60px); }
     .alert-title { font-size: 0.85rem; }
     .alert-text { font-size: 0.76rem; }
+    .alert-actions {
+      width: 100%;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .alert-cta {
+      flex: 1;
+      text-align: center;
+      padding: 9px 14px;
+      font-size: 0.76rem;
+    }
   }
   @media (max-width: 400px) {
     .menu-grid { grid-template-columns: 1fr; }
@@ -897,7 +945,10 @@
           <strong>Jangan lupa absen, kawan-kawan!</strong> Pastikan kehadiran Anda sudah tercatat hari ini sebelum memulai aktivitas.
         </p>
       </div>
-      <button class="alert-close" id="alertClose" aria-label="Tutup pengingat" title="Tutup">✕</button>
+      <div class="alert-actions">
+        <button class="alert-cta" id="alertCta" type="button">Absen Sekarang</button>
+        <button class="alert-close" id="alertClose" aria-label="Tutup pengingat" title="Tutup">✕</button>
+      </div>
     </div>
   </section>
 
@@ -905,7 +956,7 @@
 </main>
 
 <footer>
-  &copy; <span id="year"></span> PT Trimatra Liguna — Internal Use Only · v2.3
+  &copy; <span id="year"></span> PT Trimatra Liguna — Internal Use Only · v2.4
 </footer>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
@@ -1054,9 +1105,14 @@
   });
 
   /* ============ ALERT ABSEN (auto re-show 5 menit) ============ */
+  // GANTI URL INI dengan link sistem absensi perusahaan Anda
+  const ABSEN_URL = 'https://pendingproject.github.io/Absensi/';
+
   const alertEl = document.getElementById('attendanceAlert');
   const alertClose = document.getElementById('alertClose');
+  const alertCta = document.getElementById('alertCta');
   const RESHOW_DELAY_MS = 5 * 60 * 1000; // 5 menit
+  const ALERT_CLOSED_KEY = 'tl-alert-closed-at';
   let reshowTimer = null;
 
   function hideAlert() {
@@ -1069,47 +1125,45 @@
     alertEl.removeAttribute('aria-hidden');
     if (withAnimation) {
       alertEl.classList.remove('entering');
-      // paksa reflow agar animasi bisa diputar ulang
-      void alertEl.offsetWidth;
+      void alertEl.offsetWidth; // paksa reflow agar animasi bisa diputar ulang
       alertEl.classList.add('entering');
     }
   }
 
-  function scheduleReshow() {
+  function scheduleReshow(remainingMs) {
     clearTimeout(reshowTimer);
+    const wait = (typeof remainingMs === 'number') ? remainingMs : RESHOW_DELAY_MS;
     reshowTimer = setTimeout(() => {
       showAlert(true);
+      try { localStorage.removeItem(ALERT_CLOSED_KEY); } catch (e) {}
       showToast('🔔 Pengingat absen muncul kembali');
-    }, RESHOW_DELAY_MS);
+    }, wait);
   }
 
+  // Tombol tutup: sembunyikan + jadwalkan muncul lagi dalam 5 menit
   alertClose.addEventListener('click', () => {
     hideAlert();
+    try { localStorage.setItem(ALERT_CLOSED_KEY, String(Date.now())); } catch (e) {}
     scheduleReshow();
     showToast('🔕 Pengingat ditutup — akan muncul lagi dalam 5 menit');
   });
 
-  // Saat halaman dimuat, jika sebelumnya alert ditutup dan timer masih berjalan
-  // (mis. setelah reload), jadwalkan muncul kembali.
-  // Kita simpan timestamp tutup terakhir di localStorage agar konsisten antar reload.
-  const ALERT_CLOSED_KEY = 'tl-alert-closed-at';
+  // Tombol "Absen Sekarang": buka link absensi
+  alertCta.addEventListener('click', () => {
+    showToast('🕒 Membuka sistem absensi...');
+    openExternal(ABSEN_URL);
+  });
+
+  // Saat halaman dimuat, cek apakah alert baru saja ditutup & timer masih berjalan
   (function initAlert() {
     let closedAt = 0;
     try { closedAt = parseInt(localStorage.getItem(ALERT_CLOSED_KEY) || '0', 10); } catch (e) {}
     if (closedAt > 0) {
       const elapsed = Date.now() - closedAt;
       if (elapsed < RESHOW_DELAY_MS) {
-        // masih dalam periode tunggu → sembunyikan dan jadwalkan sisa waktunya
         hideAlert();
-        const remaining = RESHOW_DELAY_MS - elapsed;
-        clearTimeout(reshowTimer);
-        reshowTimer = setTimeout(() => {
-          showAlert(true);
-          try { localStorage.removeItem(ALERT_CLOSED_KEY); } catch (e) {}
-          showToast('🔔 Pengingat absen muncul kembali');
-        }, remaining);
+        scheduleReshow(RESHOW_DELAY_MS - elapsed);
       } else {
-        // sudah lewat 5 menit → tampilkan normal
         try { localStorage.removeItem(ALERT_CLOSED_KEY); } catch (e) {}
         showAlert(false);
       }
@@ -1117,11 +1171,6 @@
       showAlert(false);
     }
   })();
-
-  // Saat alert ditutup, catat timestamp-nya
-  alertClose.addEventListener('click', () => {
-    try { localStorage.setItem(ALERT_CLOSED_KEY, String(Date.now())); } catch (e) {}
-  });
 
   /* ============ MENU LOGIC ============ */
   const overlay = document.getElementById('overlay');
@@ -1139,7 +1188,7 @@
 
   function openLink(url, label) {
     showToast(`🔗 Membuka: ${label}`);
-    window.open(url, '_blank', 'noopener,noreferrer');
+    openExternal(url);
   }
 
   function openOverlay(item) {
@@ -1178,6 +1227,18 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && overlay.classList.contains('active')) closeOverlay();
   });
+
+  /* ============ OPEN EXTERNAL (anti popup blocker) ============ */
+  function openExternal(url) {
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
 
   /* ============ TOAST ============ */
   function showToast(msg) {
