@@ -1029,11 +1029,24 @@
     {
       id: 'armada',
       title: 'Lacak Armada',
-      desc: 'Live view posisi kendaraan armada secara real-time.',
+      desc: 'Live view posisi kendaraan armada dan jadwal operasional kendaraan.',
       icon: '🚚',
-      badge: 'Live',
-      type: 'direct',
-      url: 'https://trimatraliguna.mceasy.com/liveview-2/?type=vehicle&vehicleId=134250'
+      badge: '2 Opsi',
+      type: 'overlay',
+      options: [
+        {
+          title: 'Lacak Armada (Live View)',
+          desc: 'Live view posisi kendaraan secara real-time',
+          icon: '📍',
+          url: 'https://trimatraliguna.mceasy.com/liveview-2/?type=vehicle&vehicleId=134250'
+        },
+        {
+          title: 'Jadwal Armada',
+          desc: 'Jadwal operasional & penugasan kendaraan',
+          icon: '🗓️',
+          url: 'https://pendingproject.github.io/Jadwal-Armada/'
+        }
+      ]
     }
   ];
 
